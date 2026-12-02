@@ -29,4 +29,4 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-- The game is static files in public/game/ embedded via iframe on /; keeps the uploaded code unchanged.
+- The game is static files in public/game/ embedded via iframe on /; game logic (incl. limb dismemberment) is edited directly in public/game/game.js.

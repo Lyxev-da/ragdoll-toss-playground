@@ -525,6 +525,7 @@
     if (mode === 'rising') doll.strength = 0;
     if (mode === 'limp' || mode === 'dead') {
       for (const j of JOINT_DEFS) {
+        if (!doll.joints[j.id]) continue;
         doll.joints[j.id].setMotorSpeed(0);
         doll.joints[j.id].setMaxMotorTorque(j.drag);
       }
@@ -560,6 +561,7 @@
 
     const v = torso.getLinearVelocity();
     if (doll.mode === 'limp') {
+      if (doll.legless) { doll.timer = 0; return; }
       const calm = !grab && ground.hit && v.x * v.x + v.y * v.y < 9 && Math.abs(torso.getAngularVelocity()) < 3;
       doll.timer = calm ? doll.timer + dt : 0;
       if (doll.timer > 0.8 + (100 - doll.hp) * 0.022) setMode('rising');
@@ -574,6 +576,7 @@
 
     for (const j of JOINT_DEFS) {
       const joint = doll.joints[j.id];
+      if (!joint) continue;
       const target = j.id === 'neck' ? hurt * 0.3 : 0;
       joint.setMotorSpeed(clamp((target - joint.getJointAngle()) * 10, -10, 10));
       joint.setMaxMotorTorque(j.drag + (j.stiff - j.drag) * k);
@@ -666,6 +669,34 @@
     }
   }
 
+  // Huge hits tear a limb off at the joint that holds it to the body.
+  const DISMEMBER_FORCE = 70;
+  const SEVER_JOINT = { uArmL: 'shoulderL', uArmR: 'shoulderR', lArmL: 'elbowL', lArmR: 'elbowR',
+    uLegL: 'hipL', uLegR: 'hipR', lLegL: 'kneeL', lLegR: 'kneeR' };
+
+  function dismember(part, hit) {
+    const jointId = SEVER_JOINT[part.id];
+    const joint = jointId && doll.joints[jointId];
+    if (!joint) return;
+    const anchor = joint.getAnchorA();
+    const parent = joint.getBodyA().getUserData();
+    world.destroyJoint(joint);
+    doll.joints[jointId] = null;
+    if (grab && grab.getBodyB() === part.body) releaseGrab();
+    const v = part.body.getLinearVelocity();
+    burst(anchor.x, anchor.y, hit.nx, hit.ny, 60, v.x, v.y);
+    burst(anchor.x, anchor.y, -hit.nx, -hit.ny, 30, v.x, v.y);
+    for (const p of [parent, part]) {
+      const local = p.body.getLocalPoint(anchor);
+      if (p.wounds.length >= 4) p.wounds.shift();
+      p.wounds.push({ lx: clamp(local.x, -p.def.hw, p.def.hw), ly: clamp(local.y, -p.def.hh, p.def.hh), rate: 2.2, acc: 0 });
+    }
+    if (jointId.startsWith('hip') || jointId.startsWith('knee')) doll.legless = true;
+    doll.hp = Math.max(0, doll.hp - 25);
+    if (!reducedMotion) shake = Math.max(shake, 3);
+    setMode(doll.hp <= 0 ? 'dead' : 'limp');
+  }
+
   function handleImpacts() {
     for (const hit of impacts) {
       const part = hit.part;
@@ -679,6 +710,8 @@
       const u = clamp(Math.floor((local.x + part.def.hw) * PPS), 0, part.def.w - 1);
       const v = clamp(Math.floor((part.def.hh - local.y) * PPS), 0, part.def.h - 1);
       const vel = part.body.getLinearVelocity();
+
+      if (force >= DISMEMBER_FORCE) dismember(part, hit);
 
       if (force >= 44) {
         const depth = Math.min(1, (force - 44) / 60);
@@ -912,6 +945,7 @@
 
     for (const item of DRAW) {
       if (item.cap) {
+        if (!doll.joints[item.cap]) continue;
         const a = doll.joints[item.cap].getAnchorA();
         drawDisc(screenX(a.x), screenY(a.y), 5, RAMP[item.ramp].m, RAMP[item.ramp].o);
       } else {
