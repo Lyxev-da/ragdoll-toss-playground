@@ -9,7 +9,6 @@
   const SPAWN_X = 30;
   const STAND_HEIGHT = 2.98;
   const PROBE = 6;
-  const RESPAWN_SECONDS = 5;
   // Limbs are a hair narrower than they are drawn so side-by-side parts rest without grinding.
   const LIMB_INSET = 0.04;
   const MAX_BLOOD = 700;
@@ -530,7 +529,7 @@
         doll.joints[j.id].setMaxMotorTorque(j.drag);
       }
     }
-    if (mode === 'dead') hint.textContent = 'Oof. Respawning...';
+    if (mode === 'dead') hint.textContent = 'Oof. Press Reset';
     updateFace();
   }
 
@@ -553,11 +552,8 @@
     const pos = torso.getPosition();
     probeGround(pos.x, pos.y);
 
-    if (doll.mode === 'dead') {
-      doll.timer += dt;
-      if (doll.timer > RESPAWN_SECONDS) spawnDoll();
-      return;
-    }
+    // He stays down until the Reset button is pressed.
+    if (doll.mode === 'dead') return;
 
     const v = torso.getLinearVelocity();
     if (doll.mode === 'limp') {
@@ -1077,9 +1073,6 @@
   }
 
   document.getElementById('reset').addEventListener('click', reset);
-  window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) reset();
-  });
 
   // ---------------------------------------------------------------- loop
 
